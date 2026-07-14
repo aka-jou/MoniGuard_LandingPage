@@ -1,0 +1,1664 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MoniGuard — Inteligencia en el Borde del Cacaotal</title>
+<meta name="description" content="Sistema predictivo de moniliasis y monitoreo agroclimático para productores de cacao en Chiapas. Edge AI, offline-first." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,600;0,700;1,300;1,600&family=DM+Mono:wght@300;400;500&family=Jost:wght@200;400;500;600&display=swap" rel="stylesheet" />
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #07100a;
+  --bg2:       #0c1a10;
+  --card:      #0f1f13;
+  --card2:     #132318;
+  --cacao:     #6b3a1f;
+  --cacao-lt:  #9c5a30;
+  --amber:     #d48c2a;
+  --amber-lt:  #f0b04a;
+  --cream:     #f5efe4;
+  --sage:      #8fad82;
+  --muted:     #567060;
+  --alert:     #c94b2a;
+  --ok:        #3dab65;
+  --border:    rgba(143,173,130,0.12);
+  --border2:   rgba(212,140,42,0.15);
+}
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--cream);
+  font-family: 'Jost', sans-serif;
+  font-weight: 400;
+  line-height: 1.65;
+  overflow-x: hidden;
+}
+
+/* ─── NOISE TEXTURE OVERLAY ─── */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.035'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0.6;
+}
+
+/* ─── AMBIENT ORBS ─── */
+.orb {
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(80px);
+  pointer-events: none;
+  z-index: 0;
+}
+.orb-1 {
+  width: 500px; height: 500px;
+  background: radial-gradient(circle, rgba(107,58,31,0.18), transparent 70%);
+  top: -150px; right: -100px;
+}
+.orb-2 {
+  width: 600px; height: 400px;
+  background: radial-gradient(circle, rgba(61,171,101,0.08), transparent 70%);
+  bottom: 20%; left: -200px;
+}
+.orb-3 {
+  width: 300px; height: 300px;
+  background: radial-gradient(circle, rgba(212,140,42,0.07), transparent 70%);
+  bottom: -100px; right: 10%;
+}
+
+/* ─── CANVAS PARTICLES ─── */
+#cv {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.5;
+}
+
+/* ─── NAV ─── */
+nav {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 100;
+  padding: 1.2rem 6vw;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: background 0.5s, border-color 0.5s;
+  border-bottom: 0.5px solid transparent;
+}
+nav.scrolled {
+  background: rgba(7,16,10,0.9);
+  backdrop-filter: blur(20px);
+  border-color: var(--border);
+}
+.logo {
+  display: flex; align-items: center; gap: 0.75rem;
+  font-family: 'Cormorant Garamond', serif;
+  font-weight: 700;
+  font-size: 1.5rem;
+  letter-spacing: 0.01em;
+  color: var(--cream);
+  text-decoration: none;
+}
+.logo-icon {
+  width: 32px; height: 32px;
+  background: linear-gradient(135deg, var(--cacao), var(--cacao-lt));
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.85rem;
+  animation: hex-pulse 3s ease-in-out infinite;
+}
+@keyframes hex-pulse {
+  0%,100% { opacity: 1; transform: scale(1) rotate(0deg); }
+  50%      { opacity: 0.7; transform: scale(0.92) rotate(30deg); }
+}
+.nav-links {
+  display: flex; gap: 2.5rem; list-style: none;
+}
+.nav-links a {
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-decoration: none;
+  transition: color 0.25s;
+}
+.nav-links a:hover { color: var(--sage); }
+
+/* ─── SECTIONS BASE ─── */
+section { position: relative; z-index: 2; }
+
+/* ─── HERO ─── */
+#hero {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 4rem;
+  padding: 9rem 6vw 5rem;
+  overflow: hidden;
+}
+.hero-left { position: relative; }
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.7rem;
+  color: var(--amber);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  margin-bottom: 2rem;
+  opacity: 0;
+  animation: slide-in 0.7s 0.2s ease forwards;
+}
+.eyebrow-dot {
+  width: 6px; height: 6px;
+  background: var(--amber);
+  border-radius: 50%;
+  animation: blink 1.8s ease-in-out infinite;
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+h1 {
+  font-family: 'Cormorant Garamond', serif;
+  font-weight: 600;
+  font-size: clamp(3rem, 5.5vw, 5.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin-bottom: 1.5rem;
+  opacity: 0;
+  animation: slide-in 0.8s 0.35s ease forwards;
+}
+h1 em {
+  font-style: italic;
+  color: var(--sage);
+  font-weight: 300;
+}
+h1 strong {
+  color: var(--amber);
+  font-weight: 700;
+}
+.hero-desc {
+  font-size: 1rem;
+  font-weight: 300;
+  color: var(--sage);
+  max-width: 46ch;
+  line-height: 1.8;
+  margin-bottom: 2.5rem;
+  opacity: 0;
+  animation: slide-in 0.8s 0.5s ease forwards;
+}
+.hero-btns {
+  display: flex; gap: 1rem; flex-wrap: wrap;
+  opacity: 0;
+  animation: slide-in 0.8s 0.65s ease forwards;
+}
+.btn-a {
+  padding: 0.8rem 2rem;
+  background: linear-gradient(135deg, var(--cacao), var(--cacao-lt));
+  color: var(--cream);
+  font-family: 'Jost', sans-serif;
+  font-weight: 500;
+  font-size: 0.85rem;
+  letter-spacing: 0.05em;
+  border: none;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.2s;
+}
+.btn-a::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: rgba(255,255,255,0.08);
+  transform: translateX(-100%);
+  transition: transform 0.3s;
+}
+.btn-a:hover { transform: translateY(-2px); }
+.btn-a:hover::after { transform: translateX(0); }
+.btn-b {
+  padding: 0.8rem 2rem;
+  background: transparent;
+  color: var(--cream);
+  font-family: 'Jost', sans-serif;
+  font-weight: 400;
+  font-size: 0.85rem;
+  letter-spacing: 0.05em;
+  border: 0.5px solid var(--border);
+  text-decoration: none;
+  display: inline-block;
+  transition: border-color 0.25s, color 0.25s, transform 0.2s;
+}
+.btn-b:hover { border-color: var(--sage); color: var(--sage); transform: translateY(-2px); }
+
+/* ─── HERO VISUAL PANEL ─── */
+.hero-panel {
+  opacity: 0;
+  animation: slide-in-right 0.9s 0.5s ease forwards;
+  position: relative;
+}
+@keyframes slide-in-right {
+  from { opacity: 0; transform: translateX(30px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+.panel-frame {
+  background: var(--card);
+  border: 0.5px solid var(--border);
+  padding: 2rem;
+  position: relative;
+}
+.panel-frame::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--cacao), var(--amber), var(--ok));
+}
+.panel-header {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.65rem;
+  color: var(--muted);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dot-row {
+  display: flex; gap: 5px;
+}
+.dot-row span {
+  width: 8px; height: 8px; border-radius: 50%;
+}
+.d1 { background: var(--alert); }
+.d2 { background: var(--amber); }
+.d3 { background: var(--ok); }
+
+.semaforo-container {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+.sem-item {
+  padding: 1rem 0.75rem;
+  text-align: center;
+  border: 0.5px solid var(--border);
+  position: relative;
+  overflow: hidden;
+  cursor: default;
+}
+.sem-item.active {
+  border-color: var(--alert);
+  background: rgba(201,75,42,0.06);
+}
+.sem-icon {
+  font-size: 1.5rem;
+  display: block;
+  margin-bottom: 0.4rem;
+}
+.sem-label {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.sem-val {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 1.6rem;
+  font-weight: 700;
+  display: block;
+  margin-top: 0.25rem;
+}
+.sem-item:nth-child(1) .sem-val { color: var(--ok); }
+.sem-item:nth-child(2) .sem-val { color: var(--amber); }
+.sem-item:nth-child(3) .sem-val { color: var(--alert); }
+
+.mini-chart {
+  height: 56px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  margin-bottom: 1rem;
+}
+.bar-mini {
+  flex: 1;
+  background: rgba(143,173,130,0.15);
+  border-radius: 1px;
+  position: relative;
+  overflow: hidden;
+  transition: background 0.3s;
+}
+.bar-mini::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  background: linear-gradient(to top, var(--ok), transparent);
+  height: 0;
+  transition: height 1.2s cubic-bezier(.4,0,.2,1);
+}
+.bar-mini.filled::after { height: 100%; }
+.bar-mini.warn::after { background: linear-gradient(to top, var(--amber), transparent); }
+.bar-mini.danger::after { background: linear-gradient(to top, var(--alert), transparent); }
+
+.vars-row {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+.var-chip {
+  background: var(--bg);
+  border: 0.5px solid var(--border);
+  padding: 0.6rem 0.8rem;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.62rem;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.var-chip span {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--cream);
+  font-family: 'Cormorant Garamond', serif;
+  font-style: italic;
+}
+
+/* ─── STATS TICKER ─── */
+#stats-ticker {
+  background: var(--bg2);
+  border-top: 0.5px solid var(--border);
+  border-bottom: 0.5px solid var(--border);
+  padding: 0;
+  overflow: hidden;
+  position: relative;
+  z-index: 2;
+}
+.ticker-inner {
+  display: flex;
+  animation: ticker 28s linear infinite;
+  white-space: nowrap;
+}
+.ticker-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.1rem 3rem;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.72rem;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  flex-shrink: 0;
+}
+.ticker-item strong {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: var(--amber);
+  letter-spacing: 0;
+}
+.ticker-sep {
+  color: var(--cacao);
+  margin: 0 0.5rem;
+  font-size: 1rem;
+}
+@keyframes ticker {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+
+/* ─── PROBLEM SECTION ─── */
+#problema {
+  padding: 8rem 6vw;
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 7rem;
+  align-items: center;
+}
+.section-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  margin-bottom: 1.5rem;
+}
+.section-tag.red  { color: var(--alert); }
+.section-tag.green { color: var(--ok); }
+.section-tag.amber { color: var(--amber); }
+.section-tag::before {
+  content: '';
+  width: 28px; height: 0.5px;
+  background: currentColor;
+}
+h2 {
+  font-family: 'Cormorant Garamond', serif;
+  font-weight: 600;
+  font-size: clamp(2rem, 3.5vw, 3rem);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  margin-bottom: 1.5rem;
+}
+.body-text {
+  color: var(--sage);
+  font-weight: 300;
+  font-size: 1rem;
+  line-height: 1.85;
+  margin-bottom: 1rem;
+}
+.cite-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.6rem;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+  border: 0.5px solid var(--border);
+  padding: 0.3rem 0.7rem;
+  margin-top: 1rem;
+}
+
+/* ─── DATA CARDS ─── */
+.data-cards {
+  display: grid;
+  grid-template-rows: auto auto;
+  gap: 1rem;
+}
+.data-card {
+  background: var(--card);
+  border: 0.5px solid var(--border);
+  padding: 1.8rem 2rem;
+  position: relative;
+  overflow: hidden;
+}
+.data-card::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 3px;
+}
+.data-card.red::before { background: var(--alert); }
+.data-card.amber::before { background: var(--amber); }
+.data-card.green::before { background: var(--ok); }
+.data-card.cacao::before { background: var(--cacao-lt); }
+.data-num {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 3.5rem;
+  font-weight: 700;
+  line-height: 1;
+  margin-bottom: 0.4rem;
+}
+.data-card.red .data-num { color: var(--alert); }
+.data-card.amber .data-num { color: var(--amber); }
+.data-card.green .data-num { color: var(--ok); }
+.data-card.cacao .data-num { color: var(--cacao-lt); }
+.data-label {
+  font-size: 0.82rem;
+  font-weight: 300;
+  color: var(--sage);
+  line-height: 1.5;
+}
+.data-source {
+  position: absolute;
+  bottom: 0.7rem; right: 0.8rem;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.55rem;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+  opacity: 0.5;
+}
+.data-cards-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+/* ─── FEATURES ─── */
+#funcionalidades {
+  padding: 8rem 6vw;
+  background: var(--bg2);
+  border-top: 0.5px solid var(--border);
+  border-bottom: 0.5px solid var(--border);
+}
+.section-header {
+  max-width: 600px;
+  margin: 0 auto 5rem;
+  text-align: center;
+}
+.features-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--border);
+}
+.feat-card {
+  background: var(--card);
+  padding: 2.5rem 2rem;
+  position: relative;
+  overflow: hidden;
+  transition: background 0.3s;
+}
+.feat-card::after {
+  content: '';
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 0;
+  background: linear-gradient(to top, rgba(143,173,130,0.04), transparent);
+  transition: height 0.4s;
+}
+.feat-card:hover { background: var(--card2); }
+.feat-card:hover::after { height: 100%; }
+.feat-num {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.6rem;
+  color: var(--muted);
+  letter-spacing: 0.12em;
+  margin-bottom: 1.5rem;
+  display: block;
+}
+.feat-icon {
+  width: 44px; height: 44px;
+  border: 0.5px solid var(--border2);
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: 1.4rem;
+  font-size: 1.2rem;
+  position: relative;
+  z-index: 1;
+}
+.feat-card h3 {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.3;
+  margin-bottom: 0.75rem;
+  color: var(--cream);
+  position: relative; z-index: 1;
+}
+.feat-card p {
+  font-size: 0.88rem;
+  font-weight: 300;
+  color: var(--sage);
+  line-height: 1.75;
+  position: relative; z-index: 1;
+}
+.feat-tag {
+  display: inline-block;
+  margin-top: 1.2rem;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--amber);
+  border: 0.5px solid var(--border2);
+  padding: 0.25rem 0.6rem;
+  position: relative; z-index: 1;
+}
+
+/* ─── CÓMO FUNCIONA ─── */
+#como {
+  padding: 8rem 6vw;
+}
+.flow-container {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+  margin-top: 5rem;
+  position: relative;
+}
+.flow-line {
+  position: absolute;
+  top: 2.8rem;
+  left: 10%; right: 10%;
+  height: 0.5px;
+  background: linear-gradient(90deg, var(--border), var(--amber-lt), var(--border));
+  overflow: hidden;
+}
+.flow-line-anim {
+  position: absolute;
+  top: 0; left: -100%;
+  width: 30%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--amber-lt), transparent);
+  animation: flow-animate 3s ease-in-out infinite;
+}
+@keyframes flow-animate {
+  0%   { left: -30%; }
+  100% { left: 100%; }
+}
+.flow-step {
+  text-align: center;
+  padding: 0 1.5rem;
+  position: relative;
+}
+.step-circle {
+  width: 56px; height: 56px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 0.5px solid var(--amber);
+  display: flex; align-items: center; justify-content: center;
+  margin: 0 auto 2rem;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 1.2rem;
+  font-style: italic;
+  color: var(--amber);
+  position: relative; z-index: 1;
+}
+.flow-step h4 {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin-bottom: 0.6rem;
+}
+.flow-step p {
+  font-size: 0.82rem;
+  font-weight: 300;
+  color: var(--sage);
+  line-height: 1.7;
+}
+
+/* ─── SCIENCE SECTION ─── */
+#ciencia {
+  padding: 8rem 6vw;
+  background: var(--bg2);
+  border-top: 0.5px solid var(--border);
+}
+.science-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 6rem;
+  align-items: start;
+}
+.sci-conditions {
+  margin-top: 2.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.cond-row {
+  display: grid;
+  grid-template-columns: 160px 1fr 60px;
+  align-items: center;
+  gap: 1rem;
+}
+.cond-label {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.65rem;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.cond-bar-wrap {
+  height: 6px;
+  background: rgba(255,255,255,0.05);
+  overflow: hidden;
+}
+.cond-fill {
+  height: 100%;
+  width: 0;
+  transition: width 1.5s cubic-bezier(.4,0,.2,1);
+}
+.cond-fill.amber { background: var(--amber); }
+.cond-fill.sage  { background: var(--sage); }
+.cond-fill.alert { background: var(--alert); }
+.cond-fill.ok    { background: var(--ok); }
+.cond-val {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.68rem;
+  color: var(--cream);
+  text-align: right;
+}
+.sci-refs {
+  margin-top: 2.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.ref-item {
+  border: 0.5px solid var(--border);
+  padding: 1.2rem 1.4rem;
+  background: var(--card);
+  position: relative;
+}
+.ref-item::before {
+  content: '◆';
+  font-size: 0.4rem;
+  color: var(--amber);
+  position: absolute;
+  top: 1.2rem; left: -1px;
+  transform: translateX(-50%);
+  background: var(--card);
+  padding: 0 3px;
+}
+.ref-title {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 0.95rem;
+  font-style: italic;
+  color: var(--cream);
+  margin-bottom: 0.35rem;
+  line-height: 1.4;
+}
+.ref-meta {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.6rem;
+  color: var(--muted);
+  letter-spacing: 0.05em;
+}
+.ref-highlight {
+  display: inline-block;
+  margin-top: 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 300;
+  color: var(--sage);
+  line-height: 1.5;
+}
+
+/* ─── TECH ─── */
+#tech {
+  padding: 8rem 6vw;
+  border-top: 0.5px solid var(--border);
+}
+.tech-layout {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 6rem;
+  align-items: start;
+  margin-top: 4rem;
+}
+.tech-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 0.5px solid var(--border);
+}
+.tech-row {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  padding: 1.1rem 1.5rem;
+  border-bottom: 0.5px solid var(--border);
+  transition: background 0.25s;
+}
+.tech-row:last-child { border-bottom: none; }
+.tech-row:hover { background: var(--card); }
+.tech-row-icon { font-size: 1.2rem; flex-shrink: 0; }
+.tech-row-info { flex: 1; }
+.tech-row-name {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.75rem;
+  color: var(--cream);
+  letter-spacing: 0.04em;
+  display: block;
+}
+.tech-row-cat {
+  font-size: 0.72rem;
+  font-weight: 300;
+  color: var(--muted);
+  display: block;
+  margin-top: 0.15rem;
+}
+.tech-row-badge {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.55rem;
+  color: var(--sage);
+  letter-spacing: 0.08em;
+  border: 0.5px solid var(--border);
+  padding: 0.2rem 0.5rem;
+  flex-shrink: 0;
+}
+
+/* ─── ARCH DIAGRAM ─── */
+.arch-diagram {
+  background: var(--card);
+  border: 0.5px solid var(--border);
+  padding: 2rem;
+}
+.arch-title {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.62rem;
+  color: var(--muted);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  margin-bottom: 1.5rem;
+}
+.arch-layers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.arch-layer {
+  background: var(--bg);
+  border: 0.5px solid var(--border);
+  padding: 0.9rem 1.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.arch-layer-name {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.68rem;
+  color: var(--cream);
+  letter-spacing: 0.06em;
+}
+.arch-layer-techs {
+  display: flex;
+  gap: 0.4rem;
+}
+.arch-tech-badge {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.55rem;
+  padding: 0.2rem 0.5rem;
+  border: 0.5px solid;
+  letter-spacing: 0.06em;
+}
+.arch-tech-badge.flutter { border-color: rgba(100,181,246,0.4); color: #64b5f6; }
+.arch-tech-badge.node    { border-color: rgba(104,159,56,0.4);  color: #689f38; }
+.arch-tech-badge.python  { border-color: rgba(255,193,7,0.4);   color: #ffc107; }
+.arch-tech-badge.sqlite  { border-color: rgba(143,173,130,0.4); color: var(--sage); }
+.arch-tech-badge.tflite  { border-color: rgba(212,140,42,0.4);  color: var(--amber); }
+.arch-tech-badge.bloc    { border-color: rgba(186,104,200,0.4); color: #ba68c8; }
+.arch-tech-badge.mysql   { border-color: rgba(41,182,246,0.4);  color: #29b6f6; }
+.arch-arrow {
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.75rem;
+  padding: 0.1rem 0;
+  font-family: 'DM Mono', monospace;
+}
+
+/* ─── EQUIPO ─── */
+#equipo {
+  padding: 8rem 6vw;
+  background: var(--bg2);
+  border-top: 0.5px solid var(--border);
+}
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.5rem;
+  margin-top: 4rem;
+}
+.team-card {
+  border: 0.5px solid var(--border);
+  padding: 2.5rem 2rem;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.3s;
+}
+.team-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 0;
+  background: linear-gradient(to bottom, rgba(143,173,130,0.05), transparent);
+  transition: height 0.4s;
+}
+.team-card:hover { border-color: var(--sage); }
+.team-card:hover::before { height: 100%; }
+.team-avatar {
+  width: 60px; height: 60px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 0.5px solid var(--border);
+  display: flex; align-items: center; justify-content: center;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 1.3rem;
+  font-weight: 700;
+  color: var(--amber);
+  margin-bottom: 1.4rem;
+  position: relative; z-index: 1;
+}
+.team-card h4 {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+  position: relative; z-index: 1;
+}
+.team-mat {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.62rem;
+  color: var(--muted);
+  letter-spacing: 0.1em;
+  display: block;
+  position: relative; z-index: 1;
+}
+
+/* ─── CTA ─── */
+#cta {
+  padding: 10rem 6vw;
+  text-align: center;
+  border-top: 0.5px solid var(--border);
+  position: relative;
+  overflow: hidden;
+}
+.cta-bg-text {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  font-family: 'Cormorant Garamond', serif;
+  font-size: clamp(5rem, 14vw, 14rem);
+  font-weight: 700;
+  font-style: italic;
+  color: rgba(107,58,31,0.05);
+  white-space: nowrap;
+  pointer-events: none;
+  letter-spacing: -0.04em;
+  user-select: none;
+}
+#cta h2 { position: relative; z-index: 1; font-size: clamp(2.2rem, 4vw, 3.5rem); }
+#cta p  { position: relative; z-index: 1; color: var(--sage); margin: 1.5rem auto; max-width: 48ch; font-weight: 300; }
+.cta-btns { position: relative; z-index: 1; display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap; margin-top: 2.5rem; }
+
+/* ─── FOOTER ─── */
+footer {
+  padding: 2rem 6vw;
+  border-top: 0.5px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.68rem;
+  color: var(--muted);
+  letter-spacing: 0.05em;
+  position: relative; z-index: 2;
+}
+footer b { color: var(--sage); }
+
+/* ─── REVEAL ANIMATION ─── */
+@keyframes slide-in {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s ease, transform 0.7s ease;
+}
+.reveal.visible { opacity: 1; transform: translateY(0); }
+
+/* ─── RESPONSIVE ─── */
+@media (max-width: 900px) {
+  #hero { grid-template-columns: 1fr; padding-top: 7rem; }
+  .hero-panel { display: none; }
+  #problema { grid-template-columns: 1fr; gap: 3rem; }
+  .features-grid { grid-template-columns: 1fr; }
+  .flow-container { grid-template-columns: 1fr 1fr; }
+  .flow-line { display: none; }
+  .science-grid { grid-template-columns: 1fr; gap: 3rem; }
+  .tech-layout { grid-template-columns: 1fr; gap: 3rem; }
+  .team-grid { grid-template-columns: 1fr; }
+  .nav-links { display: none; }
+}
+#seguridad {
+  padding: 8rem 6vw;
+  background: var(--bg);
+  border-top: 0.5px solid var(--border);
+}
+.security-header {
+  text-align: center;
+  max-width: 650px;
+  margin: 0 auto 4rem;
+}
+.security-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1.5rem;
+  max-width: 1000px;
+  margin: 0 auto;
+}
+.sec-card {
+  background: var(--card);
+  border: 0.5px solid var(--border);
+  padding: 2.5rem 2rem;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.3s;
+}
+.sec-card:hover { border-color: var(--amber); }
+.sec-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: transparent;
+  transition: background 0.3s;
+}
+.sec-card:hover::before {
+  background: linear-gradient(90deg, var(--amber), transparent);
+}
+.sec-icon {
+  font-size: 1.8rem;
+  margin-bottom: 1.2rem;
+  display: block;
+}
+.sec-card h3 {
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--cream);
+  margin-bottom: 0.75rem;
+}
+.sec-card p {
+  font-size: 0.85rem;
+  font-weight: 300;
+  color: var(--sage);
+  line-height: 1.7;
+}
+
+@media (max-width: 900px) {
+  .security-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+    
+
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+<div class="orb orb-3"></div>
+<canvas id="cv"></canvas>
+
+<!-- NAV -->
+<nav id="nav">
+  <a href="#hero" class="logo">
+    <span class="logo-icon">🍫</span>
+    MoniGuard
+  </a>
+  <ul class="nav-links">
+    <li><a href="#problema">Problema</a></li>
+    <li><a href="#funcionalidades">Sistema</a></li>
+    <li><a href="#ciencia">Ciencia</a></li>
+    <li><a href="#tech">Tech</a></li>
+    <li><a href="#equipo">Equipo</a></li>
+    <li><a href="#seguridad">Seguridad</a></li>
+  </ul>
+</nav>
+
+<!-- HERO -->
+<section id="hero">
+  <div class="hero-left">
+    <p class="eyebrow"><span class="eyebrow-dot"></span>Proyecto Integrador · UPCHIAPAS · 2025</p>
+    <h1>El cacao de Chiapas<br>merece <em>inteligencia</em><br>en el <strong>borde.</strong></h1>
+    <p class="hero-desc">
+      MoniGuard predice brotes de <em>Moniliophthora roreri</em> antes de que devasten tu mazorca — sin internet, sin servidor, directo en el dispositivo del técnico de campo.
+    </p>
+    <div class="hero-btns">
+      <a href="#funcionalidades" class="btn-a">Ver el sistema</a>
+      <a href="#ciencia" class="btn-b">Respaldo científico</a>
+    </div>
+  </div>
+
+  <div class="hero-panel">
+    <div class="panel-frame">
+      <div class="panel-header">
+        <span>MoniGuard · Semáforo en vivo</span>
+        <div class="dot-row">
+          <span class="d1"></span>
+          <span class="d2"></span>
+          <span class="d3"></span>
+        </div>
+      </div>
+      <div class="semaforo-container">
+        <div class="sem-item">
+          <span class="sem-icon">🟢</span>
+          <span class="sem-label">Bajo</span>
+          <span class="sem-val">12%</span>
+        </div>
+        <div class="sem-item">
+          <span class="sem-icon">🟡</span>
+          <span class="sem-label">Moderado</span>
+          <span class="sem-val">47%</span>
+        </div>
+        <div class="sem-item active">
+          <span class="sem-icon">🔴</span>
+          <span class="sem-label">Alto</span>
+          <span class="sem-val">41%</span>
+        </div>
+      </div>
+      <div class="mini-chart" id="mini-chart"></div>
+      <div class="vars-row">
+        <div class="var-chip">Temp. <span>23.4 °C</span></div>
+        <div class="var-chip">HR <span>74%</span></div>
+        <div class="var-chip">Frutos <span>+82</span></div>
+        <div class="var-chip">Offline <span>✓ 100%</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TICKER -->
+<div id="stats-ticker">
+  <div class="ticker-inner" id="ticker-inner"></div>
+</div>
+
+<!-- PROBLEMA -->
+<section id="problema">
+  <div class="reveal">
+    <p class="section-tag red">El problema</p>
+    <h2>La moniliasis destruye el 75.8% de la cosecha en Chiapas.</h2>
+    <p class="body-text">
+      Desde su entrada a México en 2005, <em>Moniliophthora roreri</em> afecta el 100% de las parcelas cacaoteras en Chiapas. Los productores — con edad promedio de 59 años y sin acceso digital — detectan la enfermedad cuando ya es incontrolable.
+    </p>
+    <p class="body-text">
+      Las herramientas digitales existentes exigen conectividad constante. En campo profundo, eso es una promesa vacía. MoniGuard ejecuta los modelos de IA directamente en el dispositivo: sin red, sin excusas.
+    </p>
+    <span class="cite-badge">◆ Fuente: Hernández-Gómez et al., Rev. Mex. Fitopatología 2015 · Torres-de la Cruz et al., Rev. Fitotecnia Mexicana 2020</span>
+  </div>
+  <div class="data-cards reveal">
+    <div class="data-cards-row">
+      <div class="data-card red">
+        <div class="data-num" data-target="75.8" data-dec="1">0</div>
+        <p class="data-label">% incidencia promedio de moniliasis en el ciclo productivo anual</p>
+        <span class="data-source">Torres-de la Cruz et al., 2020</span>
+      </div>
+      <div class="data-card amber">
+        <div class="data-num" data-target="100">0</div>
+        <p class="data-label">% de parcelas en Chiapas con presencia confirmada de M. roreri</p>
+        <span class="data-source">Hernández-Gómez et al., 2015</span>
+      </div>
+    </div>
+    <div class="data-cards-row">
+      <div class="data-card cacao">
+        <div class="data-num" data-target="50.95" data-dec="1">0</div>
+        <p class="data-label">% caída en producción registrada en 2006, un año tras la entrada del hongo</p>
+        <span class="data-source">Ramírez-González, UNACH/CONAHCYT 2025</span>
+      </div>
+      <div class="data-card green">
+        <div class="data-num" data-target="52449">0</div>
+        <p class="data-label">hectáreas de cacao sembradas en México — Tabasco, Chiapas y Oaxaca</p>
+        <span class="data-source">SIAP 2023, cit. Ramírez-González 2025</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- FUNCIONALIDADES -->
+<section id="funcionalidades">
+  <div class="section-header reveal">
+    <p class="section-tag green" style="justify-content:center;">Sistema</p>
+    <h2>Todo lo que el técnico necesita, sin requerir señal.</h2>
+  </div>
+  <div class="features-grid">
+    <div class="feat-card reveal">
+      <span class="feat-num">01</span>
+      <div class="feat-icon">🌿</div>
+      <h3>Bitácora Agroclimática Offline</h3>
+      <p>Captura completa del estado de la finca durante recorridos de inspección. 100% offline-first, con sincronización automática al recuperar señal.</p>
+      <span class="feat-tag">SQLite · Hive</span>
+    </div>
+    <div class="feat-card reveal">
+      <span class="feat-num">02</span>
+      <div class="feat-icon">🧠</div>
+      <h3>PLN Local para Bitácoras</h3>
+      <p>El técnico describe anomalías en las mazorcas con texto libre. El modelo NLP extrae entidades clave — especie, síntoma, porcentaje — sin servidor externo.</p>
+      <span class="feat-tag">TFLite · Edge NLP</span>
+    </div>
+    <div class="feat-card reveal">
+      <span class="feat-num">03</span>
+      <div class="feat-icon">🚦</div>
+      <h3>Semáforo Predictivo de Riesgo</h3>
+      <p>Random Forest tabular clasifica en tiempo real el riesgo de brote según temperatura (20–26 °C), humedad relativa (&gt;60%) y densidad de frutos. Verde, amarillo o rojo.</p>
+      <span class="feat-tag">Random Forest · Scikit-Learn</span>
+    </div>
+    <div class="feat-card reveal">
+      <span class="feat-num">04</span>
+      <div class="feat-icon">🔐</div>
+      <h3>Auditoría por Hash-Linking</h3>
+      <p>Cada bitácora cerrada queda sellada criptográficamente en el dispositivo. La cooperativa puede verificar la integridad de cada dato levantado en campo.</p>
+      <span class="feat-tag">Criptografía Local</span>
+    </div>
+    <div class="feat-card reveal">
+      <span class="feat-num">05</span>
+      <div class="feat-icon">🔄</div>
+      <h3>Sincronización Diferida</h3>
+      <p>Los datos se almacenan localmente en SQLite/Hive y se sincronizan al backend Node.js cuando el dispositivo detecta conectividad. Sin pérdida de información.</p>
+      <span class="feat-tag">Node.js · API REST</span>
+    </div>
+    <div class="feat-card reveal">
+      <span class="feat-num">06</span>
+      <div class="feat-icon">🌐</div>
+      <h3>Portal Web de Cooperativa</h3>
+      <p>Landing estática con documentación técnica del proyecto y enlace de descarga para los técnicos de campo de las cooperativas cacaoteras de Chiapas.</p>
+      <span class="feat-tag">Static Web</span>
+    </div>
+  </div>
+</section>
+
+<!-- CÓMO FUNCIONA -->
+<section id="como">
+  <div class="section-header reveal">
+    <p class="section-tag amber" style="justify-content:center;">Flujo de uso</p>
+    <h2>Del cacaotal al diagnóstico<br>en cuatro pasos.</h2>
+  </div>
+  <div class="flow-container">
+    <div class="flow-line"><div class="flow-line-anim"></div></div>
+    <div class="flow-step reveal">
+      <div class="step-circle">01</div>
+      <h4>Recorrido de Campo</h4>
+      <p>El técnico abre la app y registra observaciones sobre el estado de las mazorcas con texto o voz — sin señal.</p>
+    </div>
+    <div class="flow-step reveal">
+      <div class="step-circle">02</div>
+      <h4>PLN Normaliza</h4>
+      <p>El modelo NLP local extrae entidades clave: porcentaje afectado, flujo de fructificación, síntomas visibles.</p>
+    </div>
+    <div class="flow-step reveal">
+      <div class="step-circle">03</div>
+      <h4>ML Evalúa el Riesgo</h4>
+      <p>Random Forest cruza datos tabulares con variables microclimáticas y calcula el semáforo de moniliasis en tiempo real.</p>
+    </div>
+    <div class="flow-step reveal">
+      <div class="step-circle">04</div>
+      <h4>Cierre y Sincronía</h4>
+      <p>La bitácora se sella con hash criptográfico y se transmite al servidor central cuando regresa la red.</p>
+    </div>
+  </div>
+</section>
+
+<!-- CIENCIA -->
+<section id="ciencia">
+  <div class="science-grid">
+    <div class="reveal">
+      <p class="section-tag amber">Fundamento científico</p>
+      <h2>Variables que determinan el brote. Validadas en Chiapas.</h2>
+      <p class="body-text">
+        Estudios epidemiológicos con 10,621 frutos en Tabasco y norte de Chiapas demostraron que la incidencia de moniliasis se relaciona directamente con condiciones microclimáticas precisas. Estas son las variables que alimentan el modelo Random Forest de MoniGuard:
+      </p>
+      <div class="sci-conditions" id="sci-conds">
+        <div class="cond-row">
+          <span class="cond-label">Temperatura 20–26 °C</span>
+          <div class="cond-bar-wrap"><div class="cond-fill amber" data-w="87"></div></div>
+          <span class="cond-val">r = 0.87</span>
+        </div>
+        <div class="cond-row">
+          <span class="cond-label">Humedad relativa &gt;60%</span>
+          <div class="cond-bar-wrap"><div class="cond-fill sage" data-w="67"></div></div>
+          <span class="cond-val">r = 0.67</span>
+        </div>
+        <div class="cond-row">
+          <span class="cond-label">Densidad de frutos</span>
+          <div class="cond-bar-wrap"><div class="cond-fill ok" data-w="82"></div></div>
+          <span class="cond-val">r = 0.82</span>
+        </div>
+        <div class="cond-row">
+          <span class="cond-label">Flujo de fructificación</span>
+          <div class="cond-bar-wrap"><div class="cond-fill alert" data-w="95"></div></div>
+          <span class="cond-val">policíclico</span>
+        </div>
+      </div>
+      <span class="cite-badge" style="margin-top:1.5rem;">◆ Torres-de la Cruz et al. (2020). Correlación de Spearman, ciclo 2011–2012</span>
+    </div>
+    <div class="reveal">
+      <p class="section-tag green">Bibliografía consultada</p>
+      <h2>Evidencia, no suposición.</h2>
+      <div class="sci-refs">
+        <div class="ref-item">
+          <p class="ref-title">Flujos productivos determinan la estructura epidémica de la moniliasis del cacao en el sureste de México</p>
+          <p class="ref-meta">Torres-de la Cruz et al. · Rev. Fitotecnia Mexicana, 43(4) · 2020</p>
+          <span class="ref-highlight">Incidencia promedio regional de 75.8% en Tabasco y norte de Chiapas. Base epidemiológica del modelo predictivo.</span>
+        </div>
+        <div class="ref-item">
+          <p class="ref-title">Factores socioeconómicos y parasitológicos que limitan la producción del cacao en Chiapas</p>
+          <p class="ref-meta">Hernández-Gómez et al. · Rev. Mexicana de Fitopatología, 33(2) · 2015</p>
+          <span class="ref-highlight">M. roreri presente en el 100% de las parcelas muestreadas en Chiapas. Productores con edad promedio de 59 años y bajo nivel digital.</span>
+        </div>
+        <div class="ref-item">
+          <p class="ref-title">Una amenaza al chocolate: Moniliasis, hay solución sin agroquímicos</p>
+          <p class="ref-meta">Ramírez-González, S.I. · UNACH / CONAHCYT · 2025</p>
+          <span class="ref-highlight">Caída histórica del 50.95% en producción en 2006. 52,449 ha sembradas en México generando 8 millones de jornales/año.</span>
+        </div>
+        <div class="ref-item">
+          <p class="ref-title">La moniliasis del cacao: características, causas y control</p>
+          <p class="ref-meta">CropLife Latin America · s.f.</p>
+          <span class="ref-highlight">Caracterización del patógeno y condiciones favorables para su propagación en sistemas tropicales.</span>
+        </div>
+        <div class="ref-item">
+          <p class="ref-title">Clima, fructificación y moniliasis determinan la intensidad epidémica de Phytophthora capsici en cacao en México</p>
+          <p class="ref-meta">Torres-de la Cruz et al. · Rev. Mexicana de Fitopatología, 41(1) · 2023</p>
+          <span class="ref-highlight">Dinámica conjunta de patógenos bajo condiciones climáticas variables — relevante para alertas tempranas multivariable.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TECH -->
+<section id="tech">
+  <div class="reveal">
+    <p class="section-tag amber">Stack técnico</p>
+    <h2>Tecnología de producción<br>para el campo de verdad.</h2>
+  </div>
+  <div class="tech-layout">
+    <div class="tech-stack reveal">
+      <div class="tech-row">
+        <span class="tech-row-icon">📱</span>
+        <div class="tech-row-info">
+          <span class="tech-row-name">Flutter (Dart)</span>
+          <span class="tech-row-cat">Frontend móvil multiplataforma</span>
+        </div>
+        <span class="tech-row-badge arch-tech-badge flutter">BLoC · Riverpod</span>
+      </div>
+      <div class="tech-row">
+        <span class="tech-row-icon">⚡</span>
+        <div class="tech-row-info">
+          <span class="tech-row-name">TensorFlow Lite</span>
+          <span class="tech-row-cat">IA en el borde — Edge AI</span>
+        </div>
+        <span class="tech-row-badge arch-tech-badge tflite">On-Device</span>
+      </div>
+      <div class="tech-row">
+        <span class="tech-row-icon">🐍</span>
+        <div class="tech-row-info">
+          <span class="tech-row-name">Python · Scikit-Learn</span>
+          <span class="tech-row-cat">Entrenamiento Random Forest</span>
+        </div>
+        <span class="tech-row-badge arch-tech-badge python">ML Tabular</span>
+      </div>
+      <div class="tech-row">
+        <span class="tech-row-icon">💾</span>
+        <div class="tech-row-info">
+          <span class="tech-row-name">SQLite / Hive</span>
+          <span class="tech-row-cat">Persistencia local offline-first</span>
+        </div>
+        <span class="tech-row-badge arch-tech-badge sqlite">Local DB</span>
+      </div>
+      <div class="tech-row">
+        <span class="tech-row-icon">🟢</span>
+        <div class="tech-row-info">
+          <span class="tech-row-name">Node.js + Express</span>
+          <span class="tech-row-cat">Backend API REST — microservicios</span>
+        </div>
+        <span class="tech-row-badge arch-tech-badge node">REST API</span>
+      </div>
+      <div class="tech-row">
+        <span class="tech-row-icon">🗄️</span>
+        <div class="tech-row-info">
+          <span class="tech-row-name">MySQL / PostgreSQL</span>
+          <span class="tech-row-cat">Base de datos central</span>
+        </div>
+        <span class="tech-row-badge arch-tech-badge mysql">Cloud DB</span>
+      </div>
+    </div>
+    <div class="arch-diagram reveal">
+      <p class="arch-title">// Arquitectura · Flujo de datos</p>
+      <div class="arch-layers">
+        <div class="arch-layer">
+          <span class="arch-layer-name">EDGE · Dispositivo del técnico</span>
+          <div class="arch-layer-techs">
+            <span class="arch-tech-badge flutter">Flutter</span>
+            <span class="arch-tech-badge tflite">TFLite</span>
+            <span class="arch-tech-badge sqlite">Hive</span>
+          </div>
+        </div>
+        <div class="arch-arrow">↕ Sync diferida cuando hay red</div>
+        <div class="arch-layer">
+          <span class="arch-layer-name">BACKEND · API RESTful</span>
+          <div class="arch-layer-techs">
+            <span class="arch-tech-badge node">Node.js</span>
+            <span class="arch-tech-badge bloc">Express</span>
+          </div>
+        </div>
+        <div class="arch-arrow">↕ ORM / Queries</div>
+        <div class="arch-layer">
+          <span class="arch-layer-name">DATA · Base central</span>
+          <div class="arch-layer-techs">
+            <span class="arch-tech-badge mysql">MySQL</span>
+            <span class="arch-tech-badge mysql">PostgreSQL</span>
+          </div>
+        </div>
+        <div class="arch-arrow">↑ Exporta datos de entrenamiento</div>
+        <div class="arch-layer">
+          <span class="arch-layer-name">AI TRAINING · Modelos</span>
+          <div class="arch-layer-techs">
+            <span class="arch-tech-badge python">Python</span>
+            <span class="arch-tech-badge tflite">Scikit-Learn</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- EQUIPO -->
+<section id="equipo">
+  <div class="section-header reveal">
+    <p class="section-tag sage" style="justify-content:center; color:var(--sage);">Equipo de desarrollo</p>
+    <h2>Los que lo construyen.</h2>
+  </div>
+  <div class="team-grid">
+    <div class="team-card reveal">
+      <div class="team-avatar">DS</div>
+      <h4>Deyvit Sánchez Reyes</h4>
+      <span class="team-mat">Matrícula 223351 · Grupo C</span>
+    </div>
+    <div class="team-card reveal">
+      <div class="team-avatar">CO</div>
+      <h4>Christopher Osuna Vázquez</h4>
+      <span class="team-mat">Matrícula 233384 · Grupo B</span>
+    </div>
+    <div class="team-card reveal">
+      <div class="team-avatar">JC</div>
+      <h4>José Alberto Carrasco Sánchez</h4>
+      <span class="team-mat">Matrícula 223532 · Grupo D</span>
+    </div>
+    
+  </div>
+</section>
+
+<!-- SEGURIDAD Y PRIVACIDAD -->
+<section id="seguridad">
+    <div class="security-header reveal">
+      <p class="section-tag ok" style="justify-content:center;">Transparencia y Privacidad</p>
+      <h2>Tu información, tan protegida<br>como tu cosecha.</h2>
+      <p class="body-text" style="margin-top: 1.5rem;">
+        MoniGuard está diseñado bajo estrictos estándares de seguridad de la industria. Protegemos los datos de las cooperativas cacaoteras desde el dispositivo del técnico hasta nuestros servidores.
+      </p>
+    </div>
+    
+    <div class="security-grid">
+      <div class="sec-card reveal">
+        <span class="sec-icon">📋</span>
+        <h3>1. Datos que recopilamos</h3>
+        <p>Recopilamos información estrictamente necesaria para el funcionamiento del sistema: datos de cuenta del técnico (nombre, correo), registro de parcelas (municipio, hectáreas) y bitácoras agroclimáticas levantadas en campo.</p>
+      </div>
+      
+      <div class="sec-card reveal">
+        <span class="sec-icon">🔒</span>
+        <h3>2. Cifrado e Integridad</h3>
+        <p>Tus datos viajan seguros mediante encriptación en tránsito (HTTPS) hacia nuestro API Gateway central. En campo (modo offline), la información se almacena localmente y se sella mediante Hash-Linking criptográfico para evitar alteraciones.</p>
+      </div>
+      
+      <div class="sec-card reveal">
+        <span class="sec-icon">🧠</span>
+        <h3>3. Uso exclusivo para IA</h3>
+        <p>La información recolectada alimenta los modelos de Machine Learning exclusivamente para generar alertas tempranas de riesgo (Moniliasis) para tu cooperativa. No vendemos, alquilamos ni compartimos tus datos con terceros, ni mostramos anuncios.</p>
+      </div>
+      
+      <div class="sec-card reveal">
+        <span class="sec-icon">🗑️</span>
+        <h3>4. Control y Eliminación (Derechos ARCO)</h3>
+        <p>Tienes control total sobre tu información. Puedes solicitar en cualquier momento la eliminación permanente de tu cuenta y todos los datos asociados a ella (parcelas y bitácoras) contactando al soporte técnico de MoniGuard.</p>
+      </div>
+    </div>
+  </section>
+
+
+
+<!-- CTA -->
+<section id="cta">
+  <div class="cta-bg-text">MoniGuard</div>
+  <h2 class="reveal">¿Listo para proteger<br><em>el cacao de Chiapas?</em></h2>
+  <p class="reveal">Inteligencia artificial al alcance de quien trabaja la tierra. Sin internet. Sin pérdidas evitables. Con respaldo científico.</p>
+  <div class="cta-btns reveal">
+    <a href="#funcionalidades" class="btn-a">Explorar el sistema</a>
+    <a href="#equipo" class="btn-b">Conocer al equipo</a>
+  </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+  <span>© 2025 <b>MoniGuard</b> — Proyecto Integrador · Chiapas</span>
+  <span>UPCHIAPAS · Ingeniería en Software</span>
+</footer>
+
+<script>
+// ── Particles ──
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+let W, H, pts = [];
+function resize() {
+  W = cv.width  = window.innerWidth;
+  H = cv.height = window.innerHeight;
+}
+resize();
+window.addEventListener('resize', resize);
+function mkP() {
+  return {
+    x: Math.random()*W, y: Math.random()*H,
+    r: Math.random()*1.2+0.3,
+    vx: (Math.random()-0.5)*0.18, vy: (Math.random()-0.5)*0.18,
+    a: Math.random()*0.35+0.08
+  };
+}
+for(let i=0;i<70;i++) pts.push(mkP());
+function drawP() {
+  ctx.clearRect(0,0,W,H);
+  pts.forEach(p=>{
+    p.x+=p.vx; p.y+=p.vy;
+    if(p.x<0||p.x>W) p.vx*=-1;
+    if(p.y<0||p.y>H) p.vy*=-1;
+    ctx.beginPath();
+    ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    ctx.fillStyle=`rgba(143,173,130,${p.a})`;
+    ctx.fill();
+  });
+  pts.forEach((a,i)=>{
+    pts.slice(i+1).forEach(b=>{
+      const d=Math.hypot(a.x-b.x,a.y-b.y);
+      if(d<110){
+        ctx.strokeStyle=`rgba(143,173,130,${0.06*(1-d/110)})`;
+        ctx.lineWidth=0.4;
+        ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+      }
+    });
+  });
+  requestAnimationFrame(drawP);
+}
+drawP();
+
+// ── Nav scroll ──
+const nav = document.getElementById('nav');
+window.addEventListener('scroll', () => {
+  nav.classList.toggle('scrolled', window.scrollY > 50);
+});
+
+// ── Mini chart bars ──
+(function() {
+  const chart = document.getElementById('mini-chart');
+  const heights = [18,28,22,38,42,55,48,60,52,45,68,72,58,75,82,70];
+  const fills   = ['','','','','','','ok','ok','warn','warn','danger','danger','danger','danger','warn','warn'];
+  heights.forEach((h,i)=>{
+    const b = document.createElement('div');
+    b.className = 'bar-mini';
+    b.style.height = '100%';
+    chart.appendChild(b);
+    setTimeout(()=>{
+      b.classList.add('filled');
+      if(fills[i]) b.classList.add(fills[i]);
+    }, 600+i*80);
+  });
+})();
+
+// ── Ticker ──
+(function() {
+  const items = [
+    ['75.8%','incidencia promedio de moniliasis · Chiapas'],
+    ['100%','parcelas con M. roreri en región Norte · Chiapas'],
+    ['50.95%','caída en producción registrada en 2006'],
+    ['52,449','hectáreas cacaoteras en México'],
+    ['8M+','jornales anuales generados por el cultivo'],
+    ['20–26°C','rango crítico de temperatura favorable al hongo'],
+    ['>60%','humedad relativa que activa la esporulación'],
+    ['118 kg/ha','rendimiento promedio actual en Chiapas'],
+    ['10 meses','duración de una epidemia anual de moniliasis'],
+    ['3','módulos de IA corriendo en el dispositivo'],
+  ];
+  const all = [...items,...items];
+  const inner = document.getElementById('ticker-inner');
+  all.forEach(([num,label])=>{
+    const el = document.createElement('span');
+    el.className = 'ticker-item';
+    el.innerHTML = `<strong>${num}</strong> — ${label} <span class="ticker-sep">◆</span>`;
+    inner.appendChild(el);
+  });
+})();
+
+// ── Reveal observer ──
+const revels = document.querySelectorAll('.reveal');
+const rObs = new IntersectionObserver(entries=>{
+  entries.forEach((e,idx)=>{
+    if(e.isIntersecting){
+      const sibs = [...e.target.parentElement.querySelectorAll('.reveal')];
+      const delay = sibs.indexOf(e.target)*90;
+      setTimeout(()=>e.target.classList.add('visible'), delay);
+    }
+  });
+},{threshold:0.1});
+revels.forEach(el=>rObs.observe(el));
+
+// ── Condition bars ──
+const condObs = new IntersectionObserver(entries=>{
+  entries.forEach(e=>{
+    if(e.isIntersecting){
+      e.target.querySelectorAll('.cond-fill').forEach(f=>{
+        f.style.width = f.dataset.w + '%';
+      });
+    }
+  });
+},{threshold:0.3});
+const condEl = document.getElementById('sci-conds');
+if(condEl) condObs.observe(condEl);
+
+// ── Counters ──
+const counters = document.querySelectorAll('.data-num[data-target]');
+const cObs = new IntersectionObserver(entries=>{
+  entries.forEach(e=>{
+    if(e.isIntersecting){
+      const target = parseFloat(e.target.dataset.target);
+      const dec = parseInt(e.target.dataset.dec)||0;
+      let cur = 0;
+      const step = target/60;
+      const t = setInterval(()=>{  
+        cur = Math.min(cur+step, target);
+        e.target.textContent = dec ? cur.toFixed(dec) : Math.round(cur).toLocaleString();
+        if(cur>=target) clearInterval(t);
+      },24);
+      cObs.unobserve(e.target);
+    }
+  });
+},{threshold:0.4});
+counters.forEach(c=>cObs.observe(c));
+</script>
+</body>
+</html>
